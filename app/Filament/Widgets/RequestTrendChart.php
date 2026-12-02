@@ -10,7 +10,7 @@ class RequestTrendChart extends ChartWidget
 {
     protected ?string $heading = 'Tren Pengajuan Aset';
 
-    protected static ?int $sort = 2;
+    protected static ?int $sort = 3;
 
     // Setengah lebar, berdampingan dengan Tren Aset Baru
     protected int|string|array $columnSpan = 1;
