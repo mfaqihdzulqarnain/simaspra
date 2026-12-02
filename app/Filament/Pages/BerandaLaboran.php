@@ -9,11 +9,16 @@ use App\Models\DamageReport;
 use App\Models\Laboratory;
 use App\Models\Loan;
 use App\Services\ReminderService;
+use App\Support\Sapra;
 use BackedEnum;
+use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
@@ -33,6 +38,9 @@ class BerandaLaboran extends Page
 
     /** Lab yang sedang dilihat; null = semua lab yang boleh dilihat */
     public ?int $labId = null;
+
+    /** Rentang grafik tren: bulan | 3bulan | 6bulan */
+    public string $periode = '6bulan';
 
     /** Simpanan per permintaan agar daftar lab tidak dihitung berulang */
     protected ?array $opsiLab = null;
@@ -56,6 +64,57 @@ class BerandaLaboran extends Page
         if (count($opsi) === 1) {
             $this->labId = (int) array_key_first($opsi);
         }
+
+        $this->form->fill([
+            'labId' => $this->labId,
+            'periode' => $this->periode,
+        ]);
+    }
+
+    /* ------------------------------ Penyaring ------------------------------ */
+
+    /** Pilihan lab (bisa dicari) + periode tren, langsung memuat ulang data */
+    public function form(Schema $schema): Schema
+    {
+        $semua = $this->bisaPilihSemua();
+        $jumlah = count($this->labOptions());
+
+        return $schema->components([
+            Grid::make(['default' => 1, 'md' => 3])->schema([
+                Select::make('labId')
+                    ->label('Laboratorium')
+                    ->options(fn (): array => $this->labOptions())
+                    ->searchable()
+                    ->native(false)
+                    ->placeholder($semua ? 'Semua laboratorium ('.$jumlah.')' : 'Pilih laboratorium')
+                    ->selectablePlaceholder($semua)
+                    ->noSearchResultsMessage('Laboratorium tidak ditemukan.')
+                    ->live()
+                    ->columnSpan(['md' => 2]),
+
+                Select::make('periode')
+                    ->label('Periode tren')
+                    ->options(fn (): array => $this->periodeOptions())
+                    ->native(false)
+                    ->selectablePlaceholder(false)
+                    ->live(),
+            ]),
+        ]);
+    }
+
+    public function periodeOptions(): array
+    {
+        return [
+            'bulan' => 'Bulan ini',
+            '3bulan' => '3 bulan terakhir',
+            '6bulan' => '6 bulan terakhir',
+        ];
+    }
+
+    /** Nama lab terpilih, atau null bila melihat semua */
+    public function namaLab(): ?string
+    {
+        return $this->labId ? ($this->labOptions()[$this->labId] ?? null) : null;
     }
 
     /* ----------------------------- Pilihan lab ----------------------------- */
@@ -144,6 +203,64 @@ class BerandaLaboran extends Page
             'hari_ini' => $hariIni,
             'terlambat' => $this->overdueQuery()->count(),
             'kerusakan' => $this->damageQuery()->where('is_processed', false)->count(),
+        ];
+    }
+
+    /* ------------------------------ Grafik tren ----------------------------- */
+
+    /**
+     * Jumlah peminjaman per batang:
+     * - Bulan ini       : per hari
+     * - 3 bulan terakhir: per minggu
+     * - 6 bulan terakhir: per bulan
+     *
+     * @return array{data: array<int, array{label: string, jumlah: int}>, keterangan: string, warna: string}
+     */
+    public function tren(): array
+    {
+        $sampai = now()->endOfDay();
+
+        [$dari, $langkah, $keterangan] = match ($this->periode) {
+            'bulan' => [now()->startOfMonth(), 'hari', 'Per hari · '.now()->locale('id')->translatedFormat('F Y')],
+            '3bulan' => [now()->subMonths(3)->startOfWeek(), 'minggu', 'Per minggu · 3 bulan terakhir'],
+            default => [now()->subMonths(5)->startOfMonth(), 'bulan', 'Per bulan · 6 bulan terakhir'],
+        };
+
+        $kunci = fn (Carbon $t): string => match ($langkah) {
+            'hari' => $t->format('Y-m-d'),
+            'minggu' => $t->copy()->startOfWeek()->format('Y-m-d'),
+            default => $t->format('Y-m'),
+        };
+
+        $hitung = $this->query()
+            ->whereBetween('start_at', [$dari, $sampai])
+            ->pluck('start_at')
+            ->countBy(fn ($t) => $kunci(Carbon::parse($t)));
+
+        $data = [];
+        $cursor = $dari->copy();
+
+        while ($cursor <= $sampai) {
+            $data[] = [
+                'label' => match ($langkah) {
+                    'hari' => $cursor->format('j'),
+                    'minggu' => $cursor->locale('id')->translatedFormat('j M'),
+                    default => $cursor->locale('id')->translatedFormat('M y'),
+                },
+                'jumlah' => (int) ($hitung[$kunci($cursor)] ?? 0),
+            ];
+
+            match ($langkah) {
+                'hari' => $cursor->addDay(),
+                'minggu' => $cursor->addWeek(),
+                default => $cursor->addMonthNoOverflow(),
+            };
+        }
+
+        return [
+            'data' => $data,
+            'keterangan' => $keterangan.' · '.($this->namaLab() ?? 'Seluruh laboratorium'),
+            'warna' => Sapra::themeColor('primary'),
         ];
     }
 

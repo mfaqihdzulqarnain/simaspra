@@ -17,45 +17,16 @@
         $aksi = 'display:flex;gap:8px;flex-shrink:0';
     @endphp
 
-    {{-- Pilih laboratorium --}}
+    {{-- Pilih laboratorium & periode tren --}}
     @php
         $opsiLab = $this->labOptions();
-        $namaLab = $this->labId ? ($opsiLab[$this->labId] ?? null) : null;
+        $namaLab = $this->namaLab();
     @endphp
 
-    <style>
-        .sp-lab-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
-        .sp-lab-filter label { font-size: .8rem; font-weight: 500; color: var(--sp-muted, #667085); }
-        .sp-lab-select {
-            min-width: 280px; max-width: 100%;
-            padding: .5rem 2rem .5rem .75rem; font-size: .875rem; border-radius: .5rem;
-            border: 1px solid rgba(128, 128, 128, .35); background-color: #fff; color: #101828;
-        }
-        .dark .sp-lab-select { background-color: #1f2937; color: #f9fafb; border-color: rgba(255, 255, 255, .18); }
-        .sp-lab-select option { background: #fff; color: #101828; }
-        .dark .sp-lab-select option { background: #1f2937; color: #f9fafb; }
-        .sp-lab-info { font-size: .8rem; color: var(--sp-muted, #667085); }
-    </style>
-
     @if (! empty($opsiLab))
-        <div class="sp-lab-filter">
-            <label for="sp-lab">Laboratorium</label>
-
-            <select id="sp-lab" wire:model.live="labId" class="sp-lab-select">
-                @if ($this->bisaPilihSemua())
-                    <option value="">Semua laboratorium ({{ count($opsiLab) }})</option>
-                @endif
-
-                @foreach ($opsiLab as $id => $nama)
-                    <option value="{{ $id }}">{{ $nama }}</option>
-                @endforeach
-            </select>
-
-            <span class="sp-lab-info" wire:loading.remove wire:target="labId">
-                {{ $namaLab ? 'Menampilkan data '.$namaLab : 'Menampilkan data seluruh laboratorium' }}
-            </span>
-            <span class="sp-lab-info" wire:loading wire:target="labId">Memuat…</span>
-        </div>
+        <x-filament::section compact>
+            {{ $this->form }}
+        </x-filament::section>
     @else
         <x-filament::section icon="heroicon-o-exclamation-triangle" icon-color="warning">
             <x-slot name="heading">Belum ditugaskan ke laboratorium</x-slot>
@@ -121,6 +92,34 @@
             @include('filament.partials.kartu-stat', $k)
         @endforeach
     </div>
+
+    {{-- Tren peminjaman --}}
+    @php
+        $tren = $this->tren();
+        $maksTren = collect($tren['data'])->max('jumlah') ?: 1;
+        $totalTren = collect($tren['data'])->sum('jumlah');
+        $banyak = count($tren['data']) > 16;
+    @endphp
+
+    <x-filament::section icon="heroicon-o-chart-bar">
+        <x-slot name="heading">Tren Peminjaman</x-slot>
+        <x-slot name="description">{{ $tren['keterangan'] }} · {{ $totalTren }} peminjaman</x-slot>
+
+        <div style="display:flex;align-items:flex-end;gap:{{ $banyak ? '3px' : '12px' }};height:150px;padding-top:10px">
+            @foreach ($tren['data'] as $t)
+                <div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px"
+                     title="{{ $t['label'] }}: {{ $t['jumlah'] }} peminjaman">
+                    @if (! $banyak || $t['jumlah'] > 0)
+                        <span style="font-size:{{ $banyak ? '10px' : '12px' }};font-weight:600">{{ $t['jumlah'] }}</span>
+                    @endif
+                    <div style="width:100%;background:{{ $tren['warna'] }};border-radius:4px 4px 0 0;
+                                height:{{ max(round($t['jumlah'] / $maksTren * 100), 3) }}px;
+                                opacity:{{ $t['jumlah'] > 0 ? 1 : .2 }}"></div>
+                    <span style="font-size:{{ $banyak ? '9px' : '11px' }};opacity:.6;white-space:nowrap">{{ $t['label'] }}</span>
+                </div>
+            @endforeach
+        </div>
+    </x-filament::section>
 
     {{-- Terlambat --}}
     @if ($terlambat->isNotEmpty())
@@ -278,12 +277,24 @@
 
     {{-- Kosong --}}
     @if ($terlambat->isEmpty() && $menunggu->isEmpty() && $siap->isEmpty() && $tempo->isEmpty())
+        @php
+            $adaPinjaman = ($s['dipinjam'] + $s['siap_ambil'] + $s['menunggu'] + $s['terlambat']) > 0;
+            $tempat = $namaLab ?? 'seluruh laboratorium';
+        @endphp
+
         <x-filament::section>
-            <div style="text-align:center;padding:40px 20px">
-                <p style="margin:0;font-size:15px;font-weight:600">Tidak ada yang perlu ditangani</p>
-                <p style="margin:6px 0 0;font-size:13px;opacity:.65">
-                    Semua peminjaman berjalan sesuai jadwal.
-                </p>
+            <div style="text-align:center;padding:36px 20px">
+                @if ($adaPinjaman)
+                    <p style="margin:0;font-size:15px;font-weight:600">Tidak ada yang perlu ditangani</p>
+                    <p style="margin:6px 0 0;font-size:13px;opacity:.65">
+                        {{ $s['dipinjam'] }} peminjaman di {{ $tempat }} berjalan sesuai jadwal.
+                    </p>
+                @else
+                    <p style="margin:0;font-size:15px;font-weight:600">Belum ada peminjaman berjalan</p>
+                    <p style="margin:6px 0 0;font-size:13px;opacity:.65">
+                        Tidak ada permohonan baru maupun alat yang sedang dipinjam di {{ $tempat }}.
+                    </p>
+                @endif
             </div>
         </x-filament::section>
     @endif
