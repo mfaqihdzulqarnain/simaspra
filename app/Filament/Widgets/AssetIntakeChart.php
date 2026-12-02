@@ -12,7 +12,7 @@ class AssetIntakeChart extends RequestTrendChart
 {
     protected ?string $heading = 'Tren Aset Baru';
 
-    protected static ?int $sort = 1;
+    protected static ?int $sort = 2;
 
     protected int|string|array $columnSpan = 1;
 
