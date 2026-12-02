@@ -2,7 +2,6 @@
 
     @php
         $s = $this->stats();
-        $labs = $this->laboratories();
         $terlambat = $this->terlambatList();
         $menunggu = $this->menungguList();
         $siap = $this->siapAmbilList();
@@ -18,14 +17,44 @@
         $aksi = 'display:flex;gap:8px;flex-shrink:0';
     @endphp
 
-    {{-- Lab yang diampu --}}
-    @if ($labs->isNotEmpty())
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-            @foreach ($labs as $lab)
-                <x-filament::badge color="primary" icon="heroicon-m-beaker">
-                    {{ $lab->name }}
-                </x-filament::badge>
-            @endforeach
+    {{-- Pilih laboratorium --}}
+    @php
+        $opsiLab = $this->labOptions();
+        $namaLab = $this->labId ? ($opsiLab[$this->labId] ?? null) : null;
+    @endphp
+
+    <style>
+        .sp-lab-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+        .sp-lab-filter label { font-size: .8rem; font-weight: 500; color: var(--sp-muted, #667085); }
+        .sp-lab-select {
+            min-width: 280px; max-width: 100%;
+            padding: .5rem 2rem .5rem .75rem; font-size: .875rem; border-radius: .5rem;
+            border: 1px solid rgba(128, 128, 128, .35); background-color: #fff; color: #101828;
+        }
+        .dark .sp-lab-select { background-color: #1f2937; color: #f9fafb; border-color: rgba(255, 255, 255, .18); }
+        .sp-lab-select option { background: #fff; color: #101828; }
+        .dark .sp-lab-select option { background: #1f2937; color: #f9fafb; }
+        .sp-lab-info { font-size: .8rem; color: var(--sp-muted, #667085); }
+    </style>
+
+    @if (! empty($opsiLab))
+        <div class="sp-lab-filter">
+            <label for="sp-lab">Laboratorium</label>
+
+            <select id="sp-lab" wire:model.live="labId" class="sp-lab-select">
+                @if ($this->bisaPilihSemua())
+                    <option value="">Semua laboratorium ({{ count($opsiLab) }})</option>
+                @endif
+
+                @foreach ($opsiLab as $id => $nama)
+                    <option value="{{ $id }}">{{ $nama }}</option>
+                @endforeach
+            </select>
+
+            <span class="sp-lab-info" wire:loading.remove wire:target="labId">
+                {{ $namaLab ? 'Menampilkan data '.$namaLab : 'Menampilkan data seluruh laboratorium' }}
+            </span>
+            <span class="sp-lab-info" wire:loading wire:target="labId">Memuat…</span>
         </div>
     @else
         <x-filament::section icon="heroicon-o-exclamation-triangle" icon-color="warning">
@@ -36,21 +65,60 @@
         </x-filament::section>
     @endif
 
-        {{-- Kartu ringkas --}}
+    {{-- Kartu ringkas --}}
     @php
+        $tempoTerlambat = $s['terlambat'] + $s['hari_ini'];
+        $aktif = $s['siap_ambil'] + $s['dipinjam'];
+
         $kartu = [
-            ['Menunggu', $s['menunggu'], 'Perlu disetujui', 'warning', 'heroicon-o-clock'],
-            ['Siap Diambil', $s['siap_ambil'], 'Sudah disetujui', 'info', 'heroicon-o-check-badge'],
-            ['Dipinjam', $s['dipinjam'], 'Sedang di luar', 'primary', 'heroicon-o-arrow-up-tray'],
-            ['Jatuh Tempo', $s['hari_ini'], 'Kembali hari ini', 'warning', 'heroicon-o-calendar-days'],
-            ['Terlambat', $s['terlambat'], 'Perlu ditagih', 'danger', 'heroicon-o-exclamation-triangle'],
-            ['Kerusakan', $s['kerusakan'], 'Belum ditindak', 'danger', 'heroicon-o-wrench-screwdriver'],
+            [
+                'label' => 'Total Aset',
+                'nilai' => $s['total_aset'],
+                'ket' => $namaLab ? 'Di '.$namaLab : 'Di '.count($opsiLab).' laboratorium',
+                'nada' => 'primary',
+                'ikon' => 'heroicon-o-cube',
+            ],
+            [
+                'label' => 'Barang Massal',
+                'nilai' => $s['massal'],
+                'ket' => $s['massal_menipis'] > 0 ? $s['massal_menipis'].' stok menipis' : 'Stok aman',
+                'nada' => $s['massal_menipis'] > 0 ? 'warning' : 'info',
+                'ikon' => 'heroicon-o-archive-box',
+            ],
+            [
+                'label' => 'Menunggu',
+                'nilai' => $s['menunggu'],
+                'ket' => 'Perlu disetujui',
+                'nada' => 'warning',
+                'ikon' => 'heroicon-o-clock',
+            ],
+            [
+                'label' => 'Dipinjam',
+                'nilai' => $aktif,
+                'ket' => $s['siap_ambil'].' siap diambil · '.$s['dipinjam'].' sedang dipinjam',
+                'nada' => 'primary',
+                'ikon' => 'heroicon-o-arrow-up-tray',
+            ],
+            [
+                'label' => 'Jatuh Tempo & Terlambat',
+                'nilai' => $tempoTerlambat,
+                'ket' => $s['terlambat'].' terlambat · '.$s['hari_ini'].' jatuh tempo hari ini',
+                'nada' => $s['terlambat'] > 0 ? 'danger' : 'warning',
+                'ikon' => 'heroicon-o-exclamation-triangle',
+            ],
+            [
+                'label' => 'Kerusakan',
+                'nilai' => $s['kerusakan'],
+                'ket' => 'Belum ditindak',
+                'nada' => 'danger',
+                'ikon' => 'heroicon-o-wrench-screwdriver',
+            ],
         ];
     @endphp
 
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:1rem">
-        @foreach ($kartu as [$label, $nilai, $ket, $nada, $ikon])
-            @include('filament.partials.kartu-stat', compact('label', 'nilai', 'ket', 'nada', 'ikon'))
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem">
+        @foreach ($kartu as $k)
+            @include('filament.partials.kartu-stat', $k)
         @endforeach
     </div>
 

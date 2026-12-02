@@ -5,13 +5,16 @@ namespace App\Filament\Widgets;
 use App\Services\StatsService;
 use Filament\Widgets\ChartWidget;
 
+/** Baris kedua kanan, pie (bukan donat) */
 class ConditionChart extends ChartWidget
 {
     protected ?string $heading = 'Komposisi Kondisi Aset';
 
-    protected static ?int $sort = 4;
+    protected static ?int $sort = 3;
 
     protected int|string|array $columnSpan = 1;
+
+    protected ?string $pollingInterval = null;
 
     protected function getMaxHeight(): ?string
     {
@@ -26,7 +29,8 @@ class ConditionChart extends ChartWidget
             'datasets' => [[
                 'data' => array_column($rows, 'value'),
                 'backgroundColor' => array_column($rows, 'color'),
-                'borderWidth' => 0,
+                'borderColor' => '#ffffff',
+                'borderWidth' => 2,
             ]],
             'labels' => array_column($rows, 'label'),
         ];
@@ -34,13 +38,17 @@ class ConditionChart extends ChartWidget
 
     protected function getType(): string
     {
-        return 'doughnut';
+        return 'pie';
     }
 
     protected function getOptions(): array
     {
         return [
-            'plugins' => ['legend' => ['position' => 'bottom']],
+            'plugins' => ['legend' => ['position' => 'right']],
+            'scales' => [
+                'x' => ['display' => false],
+                'y' => ['display' => false],
+            ],
             'maintainAspectRatio' => false,
         ];
     }

@@ -6,18 +6,21 @@ use App\Services\StatsService;
 use App\Support\Sapra;
 use Filament\Widgets\ChartWidget;
 
+/** Baris kedua kiri, berdampingan dengan Komposisi Kondisi Aset */
 class UnitDistributionChart extends ChartWidget
 {
+    protected ?string $heading = 'Sebaran Aset per Unit';
+
+    protected static ?int $sort = 2;
+
+    protected int|string|array $columnSpan = 1;
+
+    protected ?string $pollingInterval = null;
+
     protected function getMaxHeight(): ?string
     {
         return '260px';
     }
-
-    protected ?string $heading = 'Sebaran Aset per Unit';
-
-    protected static ?int $sort = 5;
-
-    protected int|string|array $columnSpan = 1;
 
     protected function getData(): array
     {
