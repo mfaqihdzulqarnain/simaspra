@@ -25,7 +25,8 @@ class ListConsumables extends ListRecords
 
     public function getTabs(): array
     {
-        $model = static::getResource()::getModel();
+        // Angka badge ikut wewenang pengguna (visibleTo), bukan seluruh data
+        $query = fn () => static::getResource()::getEloquentQuery();
 
         return [
             'semua' => Tab::make('Semua'),
@@ -39,12 +40,12 @@ class ListConsumables extends ListRecords
 
             'dipinjam' => Tab::make('Sedang Dipinjam')
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('on_loan', '>', 0))
-                ->badge(fn () => $model::where('on_loan', '>', 0)->count())
+                ->badge(fn () => $query()->where('on_loan', '>', 0)->count())
                 ->badgeColor('info'),
 
             'menipis' => Tab::make('Stok Menipis')
                 ->modifyQueryUsing(fn (Builder $query) => $query->lowStock())
-                ->badge(fn () => $model::query()->lowStock()->count())
+                ->badge(fn () => $query()->lowStock()->count())
                 ->badgeColor('danger'),
         ];
     }
