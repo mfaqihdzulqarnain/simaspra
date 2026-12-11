@@ -118,7 +118,9 @@ class LoansTable
                     ->label('Jatuh Tempo 24 Jam')
                     ->query(fn (Builder $query) => $query->dueSoon(24)),
             ])
-            ->defaultSort('start_at', 'desc')
+            // Urutan bawaan mengikuti tab yang aktif (lihat urutanTab di bawah).
+            // Bila pengguna mengklik judul kolom, urutan kolom itu didahulukan.
+            ->defaultSort(fn (Builder $query, $livewire) => static::urutanTab($query, $livewire->activeTab ?? null))
             ->recordActions([
                 SendReminderAction::make(),
                 ViewAction::make(),
@@ -132,5 +134,40 @@ class LoansTable
             ])
             ->emptyStateHeading('Belum ada peminjaman')
             ->emptyStateDescription('Ajukan peminjaman alat laboratorium atau aset kampus.');
+    }
+
+    /**
+     * Urutan bawaan per tab:
+     * - Menunggu Persetujuan : yang paling dulu mengajukan di atas
+     * - Disetujui            : yang paling dekat waktu ambilnya di atas
+     * - Sedang Dipinjam      : yang paling dekat batas kembalinya di atas
+     * - Terlambat            : yang paling lama terlambat di atas
+     * - Ditolak, Dikembalikan: yang terbaru di atas
+     * - Semua                : pengajuan yang menunggu di atas (terlama dulu),
+     *                          lalu sisanya dari yang terbaru
+     */
+    public static function urutanTab(Builder $query, ?string $tab): Builder
+    {
+        $t = $query->getModel()->getTable();
+
+        return match ($tab) {
+            'menunggu' => $query->orderBy("{$t}.created_at")->orderBy("{$t}.id"),
+
+            'disetujui' => $query->orderBy("{$t}.start_at")->orderBy("{$t}.id"),
+
+            'berjalan', null => $query->orderBy("{$t}.end_at")->orderBy("{$t}.id"),
+
+            'terlambat' => $query->orderBy("{$t}.end_at")->orderBy("{$t}.id"),
+
+            'selesai' => $query->orderByDesc("{$t}.returned_at")->orderByDesc("{$t}.id"),
+
+            'ditolak' => $query->orderByDesc("{$t}.updated_at")->orderByDesc("{$t}.id"),
+
+            default => $query
+                ->orderByRaw("CASE WHEN {$t}.status = ? THEN 0 ELSE 1 END", [LoanStatus::Diajukan->value])
+                ->orderByRaw("CASE WHEN {$t}.status = ? THEN {$t}.created_at END ASC", [LoanStatus::Diajukan->value])
+                ->orderByDesc("{$t}.created_at")
+                ->orderByDesc("{$t}.id"),
+        };
     }
 }
