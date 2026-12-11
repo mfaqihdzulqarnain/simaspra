@@ -14,8 +14,8 @@ return [
 
     'temporary_file_upload' => [
         'disk' => null,
-        // 512 MB (dalam kilobyte)
-        'rules' => ['required', 'file', 'max:524288'],
+        // 2048 MB (dalam kilobyte)
+        'rules' => ['required', 'file', 'max:2097152'],
         'directory' => null,
         'middleware' => null,
         'preview_mimes' => [
@@ -24,7 +24,7 @@ return [
             'jpg', 'jpeg', 'mpga', 'webp', 'wma',
         ],
         // menit
-        'max_upload_time' => 30,
+        'max_upload_time' => 120,
         'cleanup' => true,
     ],
 

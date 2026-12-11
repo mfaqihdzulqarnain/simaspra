@@ -123,7 +123,7 @@ class BackupData extends Page implements HasTable
                         ->disk('local')
                         ->directory('backup-unggah')
                         ->preserveFilenames()
-                        ->maxSize(512000)
+                        ->maxSize(2097152) // 2048 MB (dalam kilobyte)
                         ->required(),
 
                     ...$this->isianKonfirmasi(),
