@@ -17,6 +17,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
@@ -45,11 +46,21 @@ class LaboratoryResource extends Resource
         $user = Auth::user();
 
         if (BatasUnit::berlaku($user)) {
-            $query->where('is_active', true)
-                ->where('unit_id', $user->unit_id ?? 0);
+            $query->where('is_active', true);
+            BatasUnit::saringLab($query, $user);
         }
 
         return $query;
+    }
+
+    /**
+     * Mahasiswa boleh membuka rincian lab yang tampil di daftarnya,
+     * walau izin View:Laboratory belum dicentang. Lab lain tetap tertutup
+     * karena halaman rincian mencari data lewat getEloquentQuery().
+     */
+    public static function canView(Model $record): bool
+    {
+        return parent::canView($record) || BatasUnit::berlaku(Auth::user());
     }
 
     public static function infolist(Schema $schema): Schema

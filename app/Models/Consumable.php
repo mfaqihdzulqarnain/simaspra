@@ -127,6 +127,11 @@ class Consumable extends Model
             return $query;
         }
 
+        // Mahasiswa: unit/prodinya + prodi serumpun (lihat BatasUnit)
+        if (BatasUnit::berlaku($user)) {
+            return BatasUnit::saringBarang($query, $user);
+        }
+
         if ($user->hasRole('laboran')) {
             $labIds = $user->laboratoryIds();
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Laboratories\Tables;
 
+use App\Filament\Resources\Laboratories\LaboratoryResource;
 use App\Models\Laboratory;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -79,6 +80,12 @@ class LaboratoriesTable
                     ->falseLabel('Nonaktif'),
             ])
             ->defaultSort('code')
+            // Klik baris: ubah bila berhak, selain itu buka rincian
+            ->recordUrl(fn (Laboratory $record) => match (true) {
+                LaboratoryResource::canEdit($record) => LaboratoryResource::getUrl('edit', ['record' => $record]),
+                LaboratoryResource::canView($record) => LaboratoryResource::getUrl('view', ['record' => $record]),
+                default => null,
+            })
             ->recordActions([
                 ViewAction::make()->label(''),
                 EditAction::make()->label(''),
