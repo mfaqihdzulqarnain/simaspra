@@ -24,3 +24,11 @@ Schedule::call(fn () => LoanService::markOverdue())
 Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')
     ->everyMinute()
     ->withoutOverlapping();
+
+// Backup database otomatis tiap malam (disimpan di storage/app/backups,
+// maksimal BackupService::MAKS_SIMPAN berkas)
+Schedule::command('sapra:backup --keterangan=otomatis')
+    ->dailyAt('01:30')
+    ->timezone('Asia/Jakarta')
+    ->name('backup-harian')
+    ->withoutOverlapping();
