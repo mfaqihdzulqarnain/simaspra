@@ -7,6 +7,7 @@ use App\Models\Building;
 use App\Models\Concerns\HasPublicCode;
 use App\Models\Consumable;
 use App\Models\Laboratory;
+use App\Support\BatasUnit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -97,6 +98,11 @@ class Room extends Model
     /** Aktif dan dibuka untuk Reservasi Ruang */
     public function scopeBookable(Builder $query): Builder
     {
+        // Mahasiswa: ruang unit/prodinya + ruang umum seperti aula
+        if (BatasUnit::berlaku(auth()->user())) {
+            BatasUnit::saringRuang($query, auth()->user());
+        }
+
         return $query->where('is_active', true)->where('is_bookable', true);
     }
 

@@ -57,6 +57,9 @@
 
     <main class="mx-auto max-w-2xl px-5 py-6 space-y-5">
 
+        {{-- Mahasiswa membuka aset milik unit/prodi lain --}}
+        @include('partials.peringatan-unit', ['asset' => $asset])
+
         @if (session('status'))
             <div class="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-800">
                 {{ session('status') }}

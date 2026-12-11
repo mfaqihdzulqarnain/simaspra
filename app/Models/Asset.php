@@ -9,6 +9,7 @@ use App\Enums\LoanableBy;
 use App\Models\Concerns\BelongsToUnit;
 use App\Models\Concerns\HasPublicCode;
 use App\Observers\AssetObserver;
+use App\Support\BatasUnit;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -239,6 +240,11 @@ class Asset extends Model implements HasMedia
     /** Saring alat khusus dosen dari mahasiswa */
     public function scopeLoanableFor(Builder $query, ?User $user): Builder
     {
+        // Keranjang peminjaman mahasiswa: hanya aset unit/prodinya
+        if (BatasUnit::berlaku($user)) {
+            BatasUnit::saringAset($query, $user);
+        }
+
         if ($user?->hasRole('mahasiswa')) {
             return $query->where('loanable_by', LoanableBy::Semua);
         }
@@ -253,11 +259,18 @@ class Asset extends Model implements HasMedia
     }
 
     /**
-     * Laboran melihat alat di lab yang ditugaskan kepadanya, lintas unit.
      * Dipanggil BelongsToUnit sebelum penyaringan unit berjalan.
+     * Mahasiswa: hanya aset unit/prodinya dan aset di lab milik unitnya.
+     * Peran pemakai lain (PERAN_KATALOG): seluruh aset sebagai katalog.
      */
     public static function applyUnitVisibility(Builder $query, User $user): bool
     {
+        if (BatasUnit::berlaku($user)) {
+            BatasUnit::saringAset($query, $user);
+
+            return true;
+        }
+
         // Peran pemakai: seluruh aset terlihat, agar bisa memilih alat saat meminjam
         if ($user->hasAnyRole(self::PERAN_KATALOG)) {
             return true;

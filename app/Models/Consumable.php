@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ConsumableType;
+use App\Support\BatasUnit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -95,6 +96,11 @@ class Consumable extends Model
 
     public function scopeLoanable(Builder $query): Builder
     {
+        // Alat massal yang bisa dipilih mahasiswa: hanya milik unit/prodinya
+        if (BatasUnit::berlaku(auth()->user())) {
+            BatasUnit::saringBarang($query, auth()->user());
+        }
+
         return $query->where('type', ConsumableType::AlatMassal)
             ->where('is_active', true);
     }
@@ -177,6 +183,11 @@ class Consumable extends Model
 
     public function isLoanable(): bool
     {
+        // Mahasiswa tidak bisa meminjam barang milik unit/prodi lain
+        if (BatasUnit::berlaku(auth()->user()) && ! BatasUnit::bolehBarang(auth()->user(), $this)) {
+            return false;
+        }
+
         return $this->type?->isLoanable() && $this->is_active;
     }
 }

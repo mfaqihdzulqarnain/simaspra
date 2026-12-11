@@ -10,6 +10,7 @@ use App\Models\Loan;
 use App\Models\User;
 use App\Services\ConsumableLoanService;
 use App\Services\LoanService;
+use App\Support\BatasUnit;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -104,7 +105,7 @@ class LoanForm
                 ->schema([
                     Select::make('laboratory_id')
                         ->label('Laboratorium')
-                        ->options(fn () => Laboratory::active()->orderBy('name')->pluck('name', 'id'))
+                        ->options(fn () => BatasUnit::opsiLab(Auth::user()))
                         ->default(fn () => static::defaultLaboratory())
                         ->live()
                         ->native(false)
