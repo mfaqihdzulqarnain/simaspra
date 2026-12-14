@@ -24,6 +24,20 @@ use Illuminate\Support\Str;
 
 class UsersTable
 {
+    /**
+     * Reset sandi massal hanya untuk akun yang perannya MURNI salah satu
+     * dari daftar ini (satu peran saja). Akun dengan peran campuran,
+     * misalnya dosen + laboran, atau kabag/pimpinan, selalu dilewati.
+     */
+    public const PERAN_RESET_MASSAL = ['mahasiswa', 'dosen'];
+
+    public static function bolehResetMassal(User $user): bool
+    {
+        $peran = $user->roles->pluck('name');
+
+        return $peran->count() === 1 && in_array($peran->first(), self::PERAN_RESET_MASSAL, true);
+    }
+
     public static function configure(Table $table): Table
     {
         return $table
@@ -110,8 +124,10 @@ class UsersTable
                             ->helperText('Minimal 8 karakter. Catat sebelum menyimpan.'),
                     ])
                     // Reset akun sendiri lewat menu Profil, bukan dari sini
-                    ->visible(fn(User $record) => $record->getKey() !== Auth::id()
-                        && Auth::user()?->hasAnyRole(['kabag_sarpras', 'super_admin']))
+                    ->visible(fn (User $record) => $record->getKey() !== Auth::id()
+                        && Auth::user()?->hasAnyRole(['kabag_sarpras', 'super_admin'])
+                        // Akun super admin hanya bisa direset oleh super admin
+                        && (! $record->hasRole('super_admin') || Auth::user()?->hasRole('super_admin')))
                     ->action(function (User $record, array $data) {
                         $sandi = $record->nim ?: ($record->nip ?: ($data['password'] ?? null));
 
@@ -145,17 +161,35 @@ class UsersTable
                         ->color('warning')
                         ->requiresConfirmation()
                         ->modalHeading('Reset Sandi Akun Terpilih')
-                        ->modalDescription(fn (Collection $records) => 'Kata sandi '.$records->count().' akun terpilih dikembalikan ke NIM, atau NIP bila NIM kosong. '
-                            .'Akun Anda sendiri dan akun tanpa NIM/NIP dilewati.')
+                        ->modalDescription(function (Collection $records) {
+                            $records->loadMissing('roles:id,name');
+                            $boleh = $records->filter(fn (User $u) => static::bolehResetMassal($u))->count();
+                            $lewat = $records->count() - $boleh;
+
+                            return 'Dari '.$records->count().' akun terpilih, '.$boleh.' akun berperan murni mahasiswa atau dosen '
+                                .'akan dikembalikan sandinya ke NIM, atau NIP bila NIM kosong.'
+                                .($lewat > 0 ? ' '.$lewat.' akun lain (peran campuran, laboran, kabag, pimpinan, dan sejenisnya) dilewati.' : '')
+                                .' Akun tanpa NIM/NIP juga dilewati.';
+                        })
                         ->modalSubmitActionLabel('Reset Sekarang')
                         ->visible(fn () => Auth::user()?->hasAnyRole(['super_admin', 'kabag_sarpras']))
                         ->action(function (Collection $records) {
                             $berhasil = 0;
                             $tanpaNomor = 0;
+                            $bukanSasaran = 0;
+
+                            $records->loadMissing('roles:id,name');
 
                             foreach ($records as $user) {
                                 /** @var User $user */
                                 if ($user->getKey() === Auth::id() || (int) $user->getKey() === 1) {
+                                    continue;
+                                }
+
+                                // Hanya peran murni mahasiswa / dosen
+                                if (! static::bolehResetMassal($user)) {
+                                    $bukanSasaran++;
+
                                     continue;
                                 }
 
@@ -165,9 +199,11 @@ class UsersTable
                             Notification::make()
                                 ->success()
                                 ->title($berhasil.' kata sandi dikembalikan ke NIM/NIP')
-                                ->body($tanpaNomor > 0
-                                    ? $tanpaNomor.' akun tanpa NIM/NIP dilewati. Reset satu per satu untuk mengisi sandi manual.'
-                                    : 'Minta pengguna segera mengganti kata sandinya.')
+                                ->body(collect([
+                                    $bukanSasaran > 0 ? $bukanSasaran.' akun dilewati karena perannya bukan murni mahasiswa atau dosen.' : null,
+                                    $tanpaNomor > 0 ? $tanpaNomor.' akun tanpa NIM/NIP dilewati. Reset satu per satu untuk mengisi sandi manual.' : null,
+                                    'Minta pengguna segera mengganti kata sandinya.',
+                                ])->filter()->implode(' '))
                                 ->send();
                         })
                         ->deselectRecordsAfterCompletion(),
@@ -182,7 +218,8 @@ class UsersTable
                         ->visible(fn() => Auth::user()?->hasAnyRole(['super_admin', 'kabag_sarpras']))
                         ->action(function (Collection $records) {
                             // Cegah menonaktifkan akun sendiri
-                            $sasaran = $records->reject(fn(User $u) => $u->getKey() === Auth::id());
+                            $sasaran = $records->reject(fn (User $u) => $u->getKey() === Auth::id()
+                                || ($u->hasRole('super_admin') && ! Auth::user()->hasRole('super_admin')));
 
                             $sasaran->each->update(['is_active' => false]);
 
