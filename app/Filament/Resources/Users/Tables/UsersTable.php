@@ -134,8 +134,44 @@ class UsersTable
                     }),
                 EditAction::make()->label(''),
             ])
+            // Kotak centang judul memilih satu halaman; lalu klik "Pilih semua N"
+            // pada pita di atas tabel untuk memilih seluruh hasil lintas halaman.
+            ->selectCurrentPageOnly(false)
             ->toolbarActions([
                 BulkActionGroup::make([
+                    BulkAction::make('reset_sandi_massal')
+                        ->label('Reset Sandi ke NIM/NIP')
+                        ->icon(Heroicon::OutlinedKey)
+                        ->color('warning')
+                        ->requiresConfirmation()
+                        ->modalHeading('Reset Sandi Akun Terpilih')
+                        ->modalDescription(fn (Collection $records) => 'Kata sandi '.$records->count().' akun terpilih dikembalikan ke NIM, atau NIP bila NIM kosong. '
+                            .'Akun Anda sendiri dan akun tanpa NIM/NIP dilewati.')
+                        ->modalSubmitActionLabel('Reset Sekarang')
+                        ->visible(fn () => Auth::user()?->hasAnyRole(['super_admin', 'kabag_sarpras']))
+                        ->action(function (Collection $records) {
+                            $berhasil = 0;
+                            $tanpaNomor = 0;
+
+                            foreach ($records as $user) {
+                                /** @var User $user */
+                                if ($user->getKey() === Auth::id() || (int) $user->getKey() === 1) {
+                                    continue;
+                                }
+
+                                $user->resetPasswordToIdentity() ? $berhasil++ : $tanpaNomor++;
+                            }
+
+                            Notification::make()
+                                ->success()
+                                ->title($berhasil.' kata sandi dikembalikan ke NIM/NIP')
+                                ->body($tanpaNomor > 0
+                                    ? $tanpaNomor.' akun tanpa NIM/NIP dilewati. Reset satu per satu untuk mengisi sandi manual.'
+                                    : 'Minta pengguna segera mengganti kata sandinya.')
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+
                     BulkAction::make('nonaktifkan')
                         ->label('Nonaktifkan Terpilih')
                         ->icon('heroicon-m-lock-closed')

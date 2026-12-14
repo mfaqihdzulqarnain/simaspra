@@ -26,6 +26,17 @@ class UserImport implements ToCollection, WithHeadingRow
 
     protected array $peranCache = [];
 
+    /** Akun lama yang kata sandinya ikut disetel ulang */
+    public int $sandiDisetel = 0;
+
+    /**
+     * @param  bool  $setelUlangSandi  akun yang sudah ada ikut disetel ulang sandinya
+     *                                 ke kolom password, atau NIM/NIP bila kosong
+     */
+    public function __construct(public bool $setelUlangSandi = false)
+    {
+    }
+
     public function collection(Collection $rows): void
     {
         foreach ($rows as $i => $row) {
@@ -57,13 +68,22 @@ class UserImport implements ToCollection, WithHeadingRow
             throw new \RuntimeException('Peran "' . $peran . '" belum terdaftar di sistem.');
         }
 
-        $nim = $this->teks($row['nim'] ?? null, 30);
-        $nip = $this->teks($row['nip'] ?? null, 30);
+        $nim = $this->nomor($row['nim'] ?? null);
+        $nip = $this->nomor($row['nip'] ?? null);
         $identitas = $nim ?: $nip;
 
         if (blank($identitas)) {
             throw new \RuntimeException('NIM atau NIP wajib diisi, dipakai sebagai kata sandi awal.');
         }
+
+        // Kolom password opsional; kosong = NIM, atau NIP bila NIM kosong
+        $sandiKolom = $this->teks($row['password'] ?? $row['kata_sandi'] ?? null, 100);
+
+        if ($sandiKolom !== null && mb_strlen($sandiKolom) < 6) {
+            throw new \RuntimeException('Kolom password minimal 6 karakter, atau kosongkan agar memakai NIM/NIP.');
+        }
+
+        $sandi = $sandiKolom ?? $identitas;
 
         $data = [
             'name' => trim((string) $row['nama']),
@@ -88,12 +108,19 @@ class UserImport implements ToCollection, WithHeadingRow
 
         $adaSebelumnya = User::where('email', $data['email'])->exists();
 
+        // Akun baru selalu mendapat sandi awal.
+        // Akun lama hanya diganti sandinya bila kolom password diisi,
+        // atau bila pilihan "setel ulang sandi" dicentang saat impor.
+        $gantiSandi = ! $adaSebelumnya || $sandiKolom !== null || $this->setelUlangSandi;
+
         $user = User::updateOrCreate(
             ['email' => $data['email']],
-            $adaSebelumnya
-                ? $data                                  // akun lama: sandi tidak diganti
-                : $data + ['password' => $identitas],    // akun baru: sandi = NIM atau NIP
+            $gantiSandi ? $data + ['password' => $sandi] : $data,
         );
+
+        if ($adaSebelumnya && $gantiSandi) {
+            $this->sandiDisetel++;
+        }
 
         $user->syncRoles([$peran]);
 
@@ -123,6 +150,37 @@ class UserImport implements ToCollection, WithHeadingRow
         $t = trim((string) ($nilai ?? ''));
 
         return $t === '' ? null : mb_substr($t, 0, $maks);
+    }
+
+    /**
+     * NIM/NIP dari Excel sering terbaca sebagai angka:
+     * 24041026.0, 1.98501012010011E+17, atau dengan spasi/apostrof.
+     * Ubah kembali menjadi deretan karakter apa adanya.
+     */
+    protected function nomor(mixed $nilai): ?string
+    {
+        if ($nilai === null || $nilai === '') {
+            return null;
+        }
+
+        if (is_int($nilai)) {
+            return (string) $nilai;
+        }
+
+        if (is_float($nilai)) {
+            // Angka bulat tanpa desimal dan tanpa notasi ilmiah
+            return number_format($nilai, 0, '', '');
+        }
+
+        $t = trim((string) $nilai, " \t\n\r\0\x0B'");
+        $t = preg_replace('/\s+/', '', $t);
+
+        // "24041026.0" dari CSV/Excel
+        if (preg_match('/^\d+\.0+$/', $t)) {
+            $t = substr($t, 0, strpos($t, '.'));
+        }
+
+        return $t === '' ? null : mb_substr($t, 0, 30);
     }
 
     protected function tahun(mixed $nilai): ?int

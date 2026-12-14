@@ -4,11 +4,13 @@ namespace App\Exports;
 
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class UserTemplateExport implements FromArray, WithHeadings, ShouldAutoSize, WithStyles
+class UserTemplateExport implements FromArray, WithHeadings, ShouldAutoSize, WithStyles, WithColumnFormatting
 {
     public function headings(): array
     {
@@ -22,6 +24,18 @@ class UserTemplateExport implements FromArray, WithHeadings, ShouldAutoSize, Wit
             'jabatan',
             'no_hp',
             'angkatan',
+            'password',
+        ];
+    }
+
+    /** NIM (D), NIP (E), no_hp (H), password (J) sebagai teks agar angka tidak berubah bentuk */
+    public function columnFormats(): array
+    {
+        return [
+            'D' => NumberFormat::FORMAT_TEXT,
+            'E' => NumberFormat::FORMAT_TEXT,
+            'H' => NumberFormat::FORMAT_TEXT,
+            'J' => NumberFormat::FORMAT_TEXT,
         ];
     }
 
@@ -38,6 +52,7 @@ class UserTemplateExport implements FromArray, WithHeadings, ShouldAutoSize, Wit
                 '',
                 '081234567890',
                 2026,
+                '',
             ],
             [
                 'Dr. Ahmad Fauzi, M.Kes.',
@@ -48,6 +63,7 @@ class UserTemplateExport implements FromArray, WithHeadings, ShouldAutoSize, Wit
                 'D3KEB',
                 'Dosen Tetap',
                 '081298765432',
+                '',
                 '',
             ],
             [
@@ -60,9 +76,11 @@ class UserTemplateExport implements FromArray, WithHeadings, ShouldAutoSize, Wit
                 'Laboran Lab Kimia',
                 '081377788899',
                 '',
+                '',
             ],
             [
-                'CONTOH — hapus tiga baris di atas sebelum mengimpor',
+                'CONTOH — hapus tiga baris di atas sebelum mengimpor. Kolom password boleh kosong: sandi awal = NIM, atau NIP bila NIM kosong.',
+                '',
                 '',
                 '',
                 '',

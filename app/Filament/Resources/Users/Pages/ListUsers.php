@@ -8,6 +8,7 @@ use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -41,8 +42,9 @@ class ListUsers extends ListRecords
                             . '<p style="margin:0 0 6px;font-size:13px;font-weight:600">Langkah 1 — Siapkan berkas</p>'
                             . '<p style="margin:0 0 10px;font-size:12px;color:#667085;line-height:1.55">'
                             . 'Kolom <b>peran</b> diisi salah satu: mahasiswa, dosen, laboran, staf_ruang, teknisi.<br>'
-                            . 'Kata sandi awal otomatis sama dengan <b>NIM</b>, atau <b>NIP</b> bila NIM kosong.<br>'
-                            . 'Email yang sudah terdaftar akan diperbarui datanya, kata sandinya tidak diubah.</p>'
+                            . 'Kolom <b>password</b> boleh kosong. Bila kosong, kata sandi awal = <b>NIM</b>, atau <b>NIP</b> bila NIM kosong.<br>'
+                            . 'Email yang sudah terdaftar akan diperbarui datanya. Kata sandinya hanya diganti bila kolom password diisi, '
+                            . 'atau bila pilihan <b>Setel ulang kata sandi akun lama</b> di bawah dicentang.</p>'
                             . '<a href="' . route('user.template') . '"'
                             . ' style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;'
                             . 'border:1px solid #E3E8EF;border-radius:8px;background:#fff;'
@@ -63,10 +65,15 @@ class ListUsers extends ListRecords
                         ->disk('local')
                         ->directory('impor')
                         ->helperText('Format .xlsx, .xls, atau .csv. Maksimal 8 MB.'),
+
+                    Toggle::make('setel_ulang_sandi')
+                        ->label('Setel ulang kata sandi akun lama')
+                        ->helperText('Akun yang emailnya sudah terdaftar ikut dikembalikan sandinya ke kolom password, atau NIM/NIP bila kosong.')
+                        ->default(false),
                 ])
                 ->action(function (array $data) {
                     $path = Storage::disk('local')->path($data['berkas']);
-                    $import = new UserImport;
+                    $import = new UserImport((bool) ($data['setel_ulang_sandi'] ?? false));
 
                     try {
                         Excel::import($import, $path);
@@ -86,6 +93,7 @@ class ListUsers extends ListRecords
                     $ringkas = collect([
                         $import->dibuat > 0 ? $import->dibuat . ' akun baru' : null,
                         $import->diperbarui > 0 ? $import->diperbarui . ' akun diperbarui' : null,
+                        $import->sandiDisetel > 0 ? $import->sandiDisetel . ' sandi akun lama disetel ulang' : null,
                     ])->filter()->implode(', ') ?: 'Tidak ada data diproses';
 
                     $notif = Notification::make()->title($ringkas);
