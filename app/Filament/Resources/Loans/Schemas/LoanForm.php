@@ -109,7 +109,7 @@ class LoanForm
                         ->default(fn () => static::defaultLaboratory())
                         ->live()
                         ->native(false)
-                        ->helperText('Kosongkan untuk peminjaman aset umum di luar laboratorium.'),
+                        ->helperText('Kosongkan untuk peminjaman aset umum di luar laboratorium. Alat dan barang milik lab hanya muncul bila lab dipilih.'),
 
                     Select::make('purpose_type')
                         ->label('Jenis Keperluan')
@@ -214,6 +214,8 @@ class LoanForm
                                         $record?->getKey(),
                                         static::labIdFrom($get, '../../'),
                                         static::borrowerFrom($get, '../../'),
+                                        // Tanpa lab = pinjaman umum: alat milik lab tidak ditawarkan
+                                        blank(static::labIdFrom($get, '../../')),
                                     )
                                         ->mapWithKeys(fn (array $g) => [
                                             $g['key'] => $g['label'].'  ('.$g['available'].' tersedia)',
@@ -253,6 +255,8 @@ class LoanForm
                                         $record?->getKey(),
                                         static::labIdFrom($get, '../../'),
                                         static::borrowerFrom($get, '../../'),
+                                        // Tanpa lab = pinjaman umum: alat milik lab tidak ditawarkan
+                                        blank(static::labIdFrom($get, '../../')),
                                     )
                                         ->firstWhere('key', $key)['available'] ?? null;
                                 }),
@@ -302,6 +306,8 @@ class LoanForm
                                 ->options(fn (Get $get, ?Loan $record) => ConsumableLoanService::available(
                                     static::labIdFrom($get, '../../'),
                                     $record?->getKey(),
+                                    // Tanpa lab = pinjaman umum: barang milik lab tidak ditawarkan
+                                    blank(static::labIdFrom($get, '../../')),
                                 )
                                     ->mapWithKeys(fn (Consumable $c) => [
                                         $c->id => $c->name.'  ('.$c->available_for

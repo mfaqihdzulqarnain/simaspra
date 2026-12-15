@@ -33,13 +33,15 @@ class ConsumableLoanService
      * peminjaman itu dihitung sebagai tersedia untuknya sendiri.
      * Setiap barang diberi atribut sementara `available_for`.
      */
-    public static function available(?int $laboratoryId = null, ?int $exceptLoanId = null): Collection
+    public static function available(?int $laboratoryId = null, ?int $exceptLoanId = null, bool $outsideLaboratories = false): Collection
     {
         $milikSendiri = static::reservedBy($exceptLoanId);
 
         return Consumable::query()
             ->loanable()
             ->when($laboratoryId, fn ($q) => $q->inLaboratory($laboratoryId))
+            // Pinjaman "Umum" (tanpa lab): hanya barang yang bukan milik lab
+            ->when(! $laboratoryId && $outsideLaboratories, fn ($q) => $q->whereNull('laboratory_id'))
             ->orderBy('name')
             ->get()
             ->each(fn (Consumable $c) => $c->setAttribute(
