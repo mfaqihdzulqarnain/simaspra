@@ -166,9 +166,28 @@ class LoanForm
                         ->seconds(false)
                         ->minutesStep(15)
                         ->displayFormat('d/m/Y H:i')
-                        ->default(fn () => now()->startOfHour())
-                        ->minDate(fn (?Loan $record) => $record ? null : now()->subMinutes(30))
-                        ->live(),
+                        // Jam bulat berikutnya, agar bawaan tidak langsung dianggap lewat
+                        ->default(fn () => now()->addHour()->startOfHour())
+                        // Batas di kalender hanya per tanggal. Kalau dibuat per jam (now - 30 menit),
+                        // pemilih waktu Filament mengosongkan jam yang sedang diketik
+                        // (mis. ketik "1" untuk 14:00 → 01:00 < batas → jam kembali 0).
+                        ->minDate(fn (?Loan $record) => $record ? null : today())
+                        // Pemeriksaan jam dilakukan di server, dengan pesan berbahasa Indonesia
+                        ->rule(fn (?Loan $record) => function (string $attribute, $value, \Closure $fail) use ($record) {
+                            if ($record || blank($value)) {
+                                return;
+                            }
+
+                            $batas = now()->subMinutes(30);
+
+                            if (\Illuminate\Support\Carbon::parse($value)->lt($batas)) {
+                                $fail('Waktu mulai sudah lewat. Pilih jam '.$batas->copy()->addMinutes(30)->format('H:i').' atau sesudahnya.');
+                            }
+                        })
+                        ->validationMessages([
+                            'after_or_equal' => 'Tanggal mulai tidak boleh sebelum hari ini.',
+                        ])
+                        ->live(onBlur: true),
 
                     DateTimePicker::make('end_at')
                         ->label('Batas Kembali')
@@ -177,8 +196,11 @@ class LoanForm
                         ->seconds(false)
                         ->minutesStep(15)
                         ->displayFormat('d/m/Y H:i')
-                        ->default(fn () => now()->startOfHour()->addHours(4))
-                        ->after('start_at'),
+                        ->default(fn () => now()->addHour()->startOfHour()->addHours(4))
+                        ->after('start_at')
+                        ->validationMessages([
+                            'after' => 'Batas kembali harus setelah waktu mulai pinjam.',
+                        ]),
                 ])
                 ->columnSpanFull(),
 

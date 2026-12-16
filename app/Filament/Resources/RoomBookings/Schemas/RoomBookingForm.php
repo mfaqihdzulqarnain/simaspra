@@ -76,7 +76,25 @@ class RoomBookingForm
                         ->minutesStep(15)
                         ->displayFormat('d/m/Y H:i')
                         ->default(fn () => now()->addHour()->startOfHour())
-                        ->minDate(fn (?RoomBooking $record) => $record ? null : now()->subMinutes(30))
+                        // Batas di kalender hanya per tanggal. Kalau dibuat per jam (now - 30 menit),
+                        // pemilih waktu Filament mengosongkan jam yang sedang diketik
+                        // (mis. ketik "1" untuk 14:00 → 01:00 < batas → jam kembali 0).
+                        ->minDate(fn (?RoomBooking $record) => $record ? null : today())
+                        // Pemeriksaan jam dilakukan di server, dengan pesan berbahasa Indonesia
+                        ->rule(fn (?RoomBooking $record) => function (string $attribute, $value, \Closure $fail) use ($record) {
+                            if ($record || blank($value)) {
+                                return;
+                            }
+
+                            $batas = now()->subMinutes(30);
+
+                            if (\Illuminate\Support\Carbon::parse($value)->lt($batas)) {
+                                $fail('Waktu mulai sudah lewat. Pilih jam '.$batas->copy()->addMinutes(30)->format('H:i').' atau sesudahnya.');
+                            }
+                        })
+                        ->validationMessages([
+                            'after_or_equal' => 'Tanggal mulai tidak boleh sebelum hari ini.',
+                        ])
                         ->live(onBlur: true)
                         ->afterStateUpdated(function (Get $get, Set $set, $state) {
                             // Geser jam selesai bila jadi lebih awal dari jam mulai
@@ -100,6 +118,9 @@ class RoomBookingForm
                         ->displayFormat('d/m/Y H:i')
                         ->default(fn () => now()->addHours(3)->startOfHour())
                         ->after('start_at')
+                        ->validationMessages([
+                            'after' => 'Waktu selesai harus setelah waktu mulai.',
+                        ])
                         ->live(onBlur: true),
                 ]),
 
